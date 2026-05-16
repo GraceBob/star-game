@@ -1,0 +1,424 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>罗宇彤的魔法星空</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    width: 100vw; height: 100vh; overflow: hidden;
+    background: linear-gradient(135deg, #1a0533 0%, #2d1b69 30%, #5b2c8e 60%, #8b5cf6 100%);
+    font-family: 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif;
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+  canvas { display: block; }
+
+  /* 名字区域 */
+  .name-zone {
+    position: fixed; top: 8%; left: 0; right: 0; text-align: center; z-index: 10;
+    pointer-events: none;
+  }
+  .name-main {
+    font-size: clamp(2rem, 8vw, 3.5rem);
+    font-weight: 900;
+    background: linear-gradient(120deg, #fce7f3, #f9a8d4, #e879f9, #c4b5fd);
+    -webkit-background-clip: text;
+    background-clip: text;
+    -webkit-text-fill-color: transparent;
+    text-shadow: none;
+    filter: drop-shadow(0 0 20px rgba(232,121,249,0.5));
+    animation: nameGlow 2s ease-in-out infinite alternate;
+  }
+  @keyframes nameGlow {
+    0% { filter: drop-shadow(0 0 20px rgba(232,121,249,0.5)); }
+    100% { filter: drop-shadow(0 0 35px rgba(249,168,212,0.8)); }
+  }
+  .name-sub {
+    font-size: clamp(0.8rem, 3vw, 1.1rem);
+    color: rgba(255,255,255,0.7);
+    margin-top: 4px;
+    letter-spacing: 2px;
+  }
+
+  /* 底部信息 */
+  .bottom-bar {
+    position: fixed; bottom: 6%; left: 0; right: 0; text-align: center; z-index: 10;
+    pointer-events: none;
+  }
+  .score-text {
+    font-size: 0.95rem; color: rgba(255,255,255,0.8);
+  }
+  .score-num {
+    font-size: 1.8rem; font-weight: 900;
+    background: linear-gradient(180deg, #fbbf24, #f59e0b);
+    -webkit-background-clip: text; background-clip: text;
+    -webkit-text-fill-color: transparent;
+  }
+  .combo-text {
+    font-size: 0.85rem; color: #f9a8d4; min-height: 1.3em;
+    transition: all 0.2s;
+  }
+
+  /* 提示 */
+  .hint {
+    position: fixed; bottom: 18%; left: 0; right: 0; text-align: center; z-index: 10;
+    pointer-events: none;
+    color: rgba(255,255,255,0.5); font-size: 0.8rem;
+    animation: hintPulse 3s ease-in-out infinite;
+  }
+  @keyframes hintPulse {
+    0%, 100% { opacity: 0.3; }
+    50% { opacity: 0.8; }
+  }
+
+  /* 消息弹窗 */
+  .msg-pop {
+    position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%) scale(0);
+    z-index: 20; pointer-events: none;
+    font-size: 1.4rem; font-weight: 900; white-space: nowrap;
+    color: #fce7f3;
+    text-shadow: 0 0 20px rgba(232,121,249,0.8);
+    transition: transform 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+  }
+  .msg-pop.show {
+    transform: translate(-50%, -50%) scale(1);
+    animation: msgUp 1.8s ease-out forwards;
+  }
+  @keyframes msgUp {
+    0% { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+    100% { opacity: 0; transform: translate(-50%, -120%) scale(1.2); }
+  }
+
+  /* 成就弹窗 */
+  .achievement {
+    position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%) scale(0);
+    z-index: 20; pointer-events: none;
+    background: rgba(45,27,105,0.9); border: 2px solid #f9a8d4;
+    border-radius: 20px; padding: 24px 36px; text-align: center;
+    transition: transform 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+  }
+  .achievement.show { transform: translate(-50%, -50%) scale(1); }
+  .achievement .icon { font-size: 3rem; }
+  .achievement .title { font-size: 1.2rem; color: #fbbf24; font-weight: 900; margin-top: 4px; }
+  .achievement .desc { font-size: 0.9rem; color: #ddd; margin-top: 2px; }
+</style>
+</head>
+<body>
+
+<div class="name-zone">
+  <div class="name-main">罗宇彤</div>
+  <div class="name-sub">的魔法星空</div>
+</div>
+
+<div class="bottom-bar">
+  <div class="score-text">收集的星星</div>
+  <div class="score-num" id="score">0</div>
+  <div class="combo-text" id="combo"></div>
+</div>
+
+<div class="hint" id="hint">戳一戳星星来收集它们吧 ✨</div>
+<div class="msg-pop" id="msgPop"></div>
+<div class="achievement" id="achieve">
+  <div class="icon" id="achIcon"></div>
+  <div class="title" id="achTitle"></div>
+  <div class="desc" id="achDesc"></div>
+</div>
+
+<canvas id="c"></canvas>
+
+<script>
+const canvas = document.getElementById('c');
+const ctx = canvas.getContext('2d');
+
+let W, H;
+function resize() {
+  W = canvas.width = window.innerWidth;
+  H = canvas.height = window.innerHeight;
+}
+window.addEventListener('resize', resize);
+resize();
+
+// --- stars ---
+let stars = [];
+const EMOJIS = ['⭐','🌟','✨','💫','🎀','🌸','💖','🦋','🌈','🍬','🎵','💎','🌙','🎪','🧸'];
+
+class Star {
+  constructor(x, y, vx, vy) {
+    this.x = x; this.y = y;
+    this.r = 14 + Math.random() * 18;
+    this.vx = vx || (Math.random() - 0.5) * 1.2;
+    this.vy = vy || (Math.random() - 0.5) * 1.2;
+    this.emoji = EMOJIS[Math.floor(Math.random() * EMOJIS.length)];
+    this.rotation = Math.random() * Math.PI * 2;
+    this.rotSpeed = (Math.random() - 0.5) * 0.04;
+    this.birth = performance.now();
+    this.fading = false;
+    this.fadeStart = 0;
+    this.opacity = 1;
+    this.scale = 1;
+    this.popped = false;
+  }
+
+  update(now) {
+    if (this.popped) {
+      const elapsed = (now - this.fadeStart) / 1000;
+      this.scale = 1 + elapsed * 4;
+      this.opacity = Math.max(0, 1 - elapsed * 3);
+      return this.opacity > 0;
+    }
+    this.x += this.vx;
+    this.y += this.vy;
+    this.rotation += this.rotSpeed;
+
+    // bounce off walls
+    if (this.x - this.r < 0) { this.x = this.r; this.vx *= -1; }
+    if (this.x + this.r > W) { this.x = W - this.r; this.vx *= -1; }
+    if (this.y - this.r < 0) { this.y = this.r; this.vy *= -1; }
+    if (this.y + this.r > H) { this.y = H - this.r; this.vy *= -1; }
+
+    // gentle gravity / damping
+    this.vy += 0.02;
+    this.vx *= 0.9995;
+    this.vy *= 0.9995;
+
+    if (this.fading) {
+      const e = (now - this.fadeStart) / 1000;
+      this.opacity = Math.max(0, 1 - e * 2);
+      return this.opacity > 0;
+    }
+    return true;
+  }
+
+  draw(ctx) {
+    ctx.save();
+    ctx.translate(this.x, this.y);
+    ctx.rotate(this.rotation);
+    ctx.scale(this.scale, this.scale);
+    ctx.globalAlpha = this.opacity;
+    ctx.font = `${this.r * 2}px serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(this.emoji, 0, 0);
+    ctx.restore();
+  }
+
+  hit(px, py) {
+    const dx = px - this.x;
+    const dy = py - this.y;
+    return Math.sqrt(dx * dx + dy * dy) < this.r * 1.2;
+  }
+}
+
+// --- sparkle particle ---
+let particles = [];
+class Particle {
+  constructor(x, y, emoji) {
+    this.x = x;
+    this.y = y;
+    this.emoji = emoji;
+    this.vx = (Math.random() - 0.5) * 6;
+    this.vy = (Math.random() - 0.5) * 6 - 3;
+    this.life = 1;
+    this.decay = 0.015 + Math.random() * 0.035;
+    this.size = 10 + Math.random() * 14;
+    this.rotation = Math.random() * Math.PI * 2;
+  }
+
+  update() {
+    this.x += this.vx;
+    this.y += this.vy;
+    this.vy += 0.08;
+    this.life -= this.decay;
+    return this.life > 0;
+  }
+
+  draw(ctx) {
+    ctx.save();
+    ctx.globalAlpha = this.life;
+    ctx.font = `${this.size}px serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(this.emoji, this.x, this.y);
+    ctx.restore();
+  }
+}
+
+// --- state ---
+let score = 0;
+let combo = 0;
+let comboTimer = 0;
+let lastPopTime = 0;
+const scoreEl = document.getElementById('score');
+const comboEl = document.getElementById('combo');
+const hintEl = document.getElementById('hint');
+const msgEl = document.getElementById('msgPop');
+const achieveEl = document.getElementById('achieve');
+const achIcon = document.getElementById('achIcon');
+const achTitle = document.getElementById('achTitle');
+const achDesc = document.getElementById('achDesc');
+
+const MILESTONES = {
+  10:  { icon: '🎉', title: '太棒了！', desc: '你已经收集了10颗星星' },
+  30:  { icon: '🏆', title: '星星猎人', desc: '30颗星星！罗宇彤好厉害' },
+  50:  { icon: '👑', title: '星空女王', desc: '50颗！整片星空都是你的' },
+  100: { icon: '🦄', title: '魔法少女', desc: '100颗！你创造了奇迹' },
+};
+
+let achievedMilestones = new Set();
+
+// --- spawn initial stars ---
+function spawnStars(count) {
+  for (let i = 0; i < count; i++) {
+    stars.push(new Star(
+      Math.random() * (W - 60) + 30,
+      Math.random() * (H - 200) + 100
+    ));
+  }
+}
+
+// --- background twinkle stars ---
+let bgStars = [];
+for (let i = 0; i < 80; i++) {
+  bgStars.push({
+    x: Math.random() * 2000, y: Math.random() * 2000,
+    r: Math.random() * 1.5 + 0.5,
+    twinkle: Math.random() * Math.PI * 2,
+    speed: 0.01 + Math.random() * 0.03,
+  });
+}
+
+// --- messages ---
+const MSGS = [
+  '好棒！', '继续加油！', '真厉害！', '闪闪发光！', '太强啦！',
+  '✨✨✨', '星星都喜欢你', '好准！', '漂亮！', '天才！',
+];
+
+function showMsg() {
+  const m = MSGS[Math.floor(Math.random() * MSGS.length)];
+  msgEl.textContent = m;
+  msgEl.classList.remove('show');
+  void msgEl.offsetWidth;
+  msgEl.classList.add('show');
+}
+
+function checkMilestone(s) {
+  if (MILESTONES[s] && !achievedMilestones.has(s)) {
+    achievedMilestones.add(s);
+    const m = MILESTONES[s];
+    achIcon.textContent = m.icon;
+    achTitle.textContent = m.title;
+    achDesc.textContent = m.desc;
+    achieveEl.classList.add('show');
+    setTimeout(() => achieveEl.classList.remove('show'), 2800);
+  }
+}
+
+// --- main loop ---
+function loop(now) {
+  ctx.clearRect(0, 0, W, H);
+
+  // background stars
+  bgStars.forEach(bs => {
+    bs.twinkle += bs.speed;
+    const alpha = 0.25 + 0.4 * Math.abs(Math.sin(bs.twinkle));
+    ctx.fillStyle = `rgba(255,255,255,${alpha})`;
+    ctx.beginPath();
+    ctx.arc(bs.x % W, bs.y % H, bs.r, 0, Math.PI * 2);
+    ctx.fill();
+  });
+
+  // stars
+  stars = stars.filter(s => {
+    const alive = s.update(now);
+    if (alive) s.draw(ctx);
+    return alive;
+  });
+
+  // particles
+  particles = particles.filter(p => {
+    const alive = p.update();
+    if (alive) p.draw(ctx);
+    return alive;
+  });
+
+  // combo decay
+  if (combo > 0 && now - lastPopTime > 1500) {
+    combo = 0;
+    comboEl.textContent = '';
+  }
+
+  // maintain star count
+  if (stars.length < 15) spawnStars(3);
+
+  requestAnimationFrame(loop);
+}
+
+// --- tap handler ---
+function onTap(e) {
+  e.preventDefault();
+  const touches = e.touches || e.changedTouches;
+  const touch = touches[0];
+  const px = touch ? touch.clientX : e.clientX;
+  const py = touch ? touch.clientY : e.clientY;
+
+  let hit = false;
+  for (let i = stars.length - 1; i >= 0; i--) {
+    const s = stars[i];
+    if (!s.popped && s.hit(px, py)) {
+      s.popped = true;
+      s.fadeStart = performance.now();
+      hit = true;
+
+      // particles
+      for (let j = 0; j < 8; j++) {
+        particles.push(new Particle(s.x, s.y, '💫'));
+      }
+      for (let j = 0; j < 3; j++) {
+        particles.push(new Particle(s.x, s.y, s.emoji));
+      }
+
+      // score & combo
+      const now = performance.now();
+      if (now - lastPopTime < 800) {
+        combo++;
+        comboEl.textContent = `连击 x${combo}`;
+      } else {
+        combo = 1;
+        comboEl.textContent = '';
+      }
+      lastPopTime = now;
+      score++;
+      scoreEl.textContent = score;
+
+      if (combo >= 5 && combo % 5 === 0) showMsg();
+      if (score % 5 === 0 && score > 0) showMsg();
+      checkMilestone(score);
+
+      hintEl.style.opacity = '0';
+
+      // one per tap
+      break;
+    }
+  }
+
+  // miss click (no star hit) — spawn a tiny sparkle anyway
+  if (!hit) {
+    for (let j = 0; j < 4; j++) {
+      particles.push(new Particle(px, py, '✨'));
+    }
+  }
+}
+
+canvas.addEventListener('touchstart', onTap, {passive: false});
+canvas.addEventListener('mousedown', onTap);
+
+// --- start ---
+spawnStars(18);
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
